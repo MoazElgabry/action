@@ -1,0 +1,128 @@
+name: Build KD Film macOS Universal PKG
+
+on:
+  workflow_dispatch:
+    inputs:
+      source-ref:
+        description: Branch, tag, or commit in the private OFX-Building repository
+        required: true
+        default: main
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  OPENFX_COMMIT: "ab779510b2655b4d11a7e01e5c521f9aa8c88976"
+  KDFILM_VERSION: "0.1.0"
+
+jobs:
+  build-macos-universal:
+    name: Build universal macOS installer
+    runs-on: macos-15
+    defaults:
+      run:
+        shell: bash
+        working-directory: ofx-building/KDFilm/source
+    steps:
+      - name: Check out private KD Film source
+        uses: actions/checkout@v7
+        with:
+          repository: MoazElgabry/OFX-Building
+          ref: ${{ inputs.source-ref }}
+          token: ${{ secrets.OFX_BUILDING_READ_TOKEN }}
+          path: ofx-building
+          persist-credentials: false
+
+      - name: Verify KD Film source version
+        run: |
+          grep -Fqx "project(KDFilm VERSION ${KDFILM_VERSION} LANGUAGES CXX)" CMakeLists.txt || {
+            echo "Private source is not KD Film ${KDFILM_VERSION}" >&2
+            exit 1
+          }
+          grep -Fqx 'set(PLUGIN_IDENTIFIER "com.moazelgabry.kdfilm")' CMakeLists.txt
+
+      - name: Clone and verify pinned OpenFX SDK
+        run: |
+          sdk="../../Chromonotgen/source/ofx-sdk"
+          if [ ! -f "$sdk/include/ofxImageEffect.h" ]; then
+            mkdir -p "$(dirname "$sdk")"
+            git clone --filter=blob:none https://github.com/AcademySoftwareFoundation/openfx.git "$sdk"
+            git -C "$sdk" fetch --depth 1 origin "$OPENFX_COMMIT"
+            git -C "$sdk" checkout --detach "$OPENFX_COMMIT"
+          fi
+          test "$(git -C "$sdk" rev-parse HEAD)" = "$OPENFX_COMMIT"
+          test -f "$sdk/include/ofxImageEffect.h"
+
+      - name: Ensure Ninja
+        run: |
+          if ! command -v ninja >/dev/null 2>&1; then brew install ninja; fi
+          ninja --version
+
+      - name: Configure universal macOS build
+        run: |
+          cmake -S . -B build-macos-universal -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 \
+            -DCMAKE_OSX_ARCHITECTURES='x86_64;arm64' \
+            -DKDFILM_ENABLE_CUDA=OFF \
+            -DKDFILM_REQUIRE_METAL=ON \
+            -DKDFILM_BUILD_TESTS=OFF \
+            -DLOCAL_OFX_SDK_DIR="../../Chromonotgen/source/ofx-sdk"
+
+      - name: Build and validate universal bundle
+        run: |
+          cmake --build build-macos-universal --config Release
+          bundle="build-macos-universal/bundle/KDFilm.ofx.bundle"
+          binary="${bundle}/Contents/MacOS/KDFilm.ofx"
+          test -f "$binary"
+          test -d "${bundle}/Contents/Resources/luts/decoded_model"
+          arches="$(lipo -archs "$binary")"
+          echo "KD Film architectures: ${arches}"
+          [[ " $arches " == *" x86_64 "* && " $arches " == *" arm64 "* ]] || {
+            echo "KD Film bundle is not universal: ${arches}" >&2
+            exit 1
+          }
+
+      - name: Build PKG with automatic ad-hoc signing
+        run: |
+          bundle="build-macos-universal/bundle/KDFilm.ofx.bundle"
+          pkgroot="${RUNNER_TEMP}/kdfilm-pkgroot"
+          scripts="${RUNNER_TEMP}/kdfilm-pkgscripts"
+          pkg="KD_Film_${KDFILM_VERSION}_macOS_Universal.pkg"
+          rm -rf "$pkgroot" "$scripts" "$pkg"
+          mkdir -p "$pkgroot/Library/OFX/Plugins" "$scripts"
+          ditto "$bundle" "$pkgroot/Library/OFX/Plugins/KDFilm.ofx.bundle"
+
+          cat > "$scripts/postinstall" <<'POSTINSTALL'
+          #!/bin/bash
+          set -e
+          BUNDLE="/Library/OFX/Plugins/KDFilm.ofx.bundle"
+          /bin/chmod -R 755 "$BUNDLE"
+          /usr/sbin/chown -R root:wheel "$BUNDLE"
+          /usr/bin/xattr -dr com.apple.quarantine "$BUNDLE" 2>/dev/null || true
+          /usr/bin/codesign --force --deep --sign - "$BUNDLE"
+          /usr/bin/codesign --verify --deep --strict --verbose=2 "$BUNDLE"
+          exit 0
+          POSTINSTALL
+          chmod 755 "$scripts/postinstall"
+
+          pkgbuild \
+            --root "$pkgroot" \
+            --scripts "$scripts" \
+            --identifier com.moazelgabry.kdfilm.installer \
+            --version "$KDFILM_VERSION" \
+            --install-location / \
+            "$pkg"
+
+          pkgutil --payload-files "$pkg" | grep -q "Library/OFX/Plugins/KDFilm.ofx.bundle/Contents/MacOS/KDFilm.ofx"
+          pkgutil --payload-files "$pkg" | grep -q "Library/OFX/Plugins/KDFilm.ofx.bundle/Contents/Resources/luts/decoded_model"
+          test -s "$pkg"
+
+      - name: Upload PKG artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: KD-Film-${{ env.KDFILM_VERSION }}-macOS-Universal
+          path: ofx-building/KDFilm/source/KD_Film_${{ env.KDFILM_VERSION }}_macOS_Universal.pkg
+          if-no-files-found: error
+          compression-level: 0
