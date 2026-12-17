@@ -408,7 +408,9 @@ jobs:
           rm -rf "${extract}"; mkdir -p "${extract}"
           ditto -x -k "${zip}" "${extract}"
           test -f "${extract}/${BUNDLE_NAME}/Contents/MacOS/${BUNDLE_BINARY}"
-          cmake -DBUNDLE_ROOT="${extract}/${BUNDLE_NAME}" -DPLATFORM=macOS -P cmake/ValidateChromonotgenBundle.cmake
+          cmake -DBUNDLE_ROOT="${extract}/${BUNDLE_NAME}" -DPLATFORM=macOS \
+            -DEXPECTED_VERSION="${CHROMONOTGEN_VERSION}" \
+            -P cmake/ValidateChromonotgenBundle.cmake
 
       - name: Package unsigned macOS OFX installer
         run: |
