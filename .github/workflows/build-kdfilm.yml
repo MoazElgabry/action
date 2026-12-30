@@ -22,7 +22,7 @@ env:
   RELEASE_CHANNEL: "private"
   OPENFX_COMMIT: "ab779510b2655b4d11a7e01e5c521f9aa8c88976"
   CUDA_RELEASE: "12.9.1"
-  MOAZ_ER_ACCESS_PUBLIC_KEY_BASE64URL: ${{ vars.MOAZ_ER_STAGING_ACCESS_PUBLIC_KEY_BASE64URL }}
+  MOAZ_ER_ACCESS_PUBLIC_KEY_BASE64URL: ${{ vars.MOAZ_ER_ACCESS_PUBLIC_KEY_BASE64URL }}
 
 jobs:
   preflight:
@@ -35,66 +35,34 @@ jobs:
         shell: bash
         env:
           SOURCE_TOKEN: ${{ secrets.OFX_BUILDING_READ_TOKEN }}
-          WP_USERNAME: ${{ secrets.MOAZ_ER_STAGING_USERNAME }}
-          WP_APPLICATION_PASSWORD: ${{ secrets.MOAZ_ER_STAGING_APPLICATION_PASSWORD }}
-          STAGING_API_ORIGIN: ${{ vars.MOAZ_ER_STAGING_API_ORIGIN }}
-          ACCESS_PUBLIC_KEY: ${{ vars.MOAZ_ER_STAGING_ACCESS_PUBLIC_KEY_BASE64URL }}
+          WP_USERNAME: ${{ secrets.MOAZ_ER_USERNAME }}
+          WP_APPLICATION_PASSWORD: ${{ secrets.MOAZ_ER_APPLICATION_PASSWORD }}
+          ACCESS_PUBLIC_KEY: ${{ vars.MOAZ_ER_ACCESS_PUBLIC_KEY_BASE64URL }}
         run: |
           missing=()
           [[ -n "$SOURCE_TOKEN" ]] || missing+=(OFX_BUILDING_READ_TOKEN)
-          [[ -n "$WP_USERNAME" ]] || missing+=(MOAZ_ER_STAGING_USERNAME)
-          [[ -n "$WP_APPLICATION_PASSWORD" ]] || missing+=(MOAZ_ER_STAGING_APPLICATION_PASSWORD)
-          [[ -n "$STAGING_API_ORIGIN" ]] || missing+=(MOAZ_ER_STAGING_API_ORIGIN)
-          [[ "$ACCESS_PUBLIC_KEY" =~ ^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$ ]] || missing+=(MOAZ_ER_STAGING_ACCESS_PUBLIC_KEY_BASE64URL)
+          [[ -n "$WP_USERNAME" ]] || missing+=(MOAZ_ER_USERNAME)
+          [[ -n "$WP_APPLICATION_PASSWORD" ]] || missing+=(MOAZ_ER_APPLICATION_PASSWORD)
+          [[ "$ACCESS_PUBLIC_KEY" =~ ^[A-Za-z0-9_-]{43}$ ]] || missing+=(MOAZ_ER_ACCESS_PUBLIC_KEY_BASE64URL)
           if (( ${#missing[@]} )); then
             printf 'Missing or invalid GitHub Actions configuration: %s\n' "${missing[*]}" >&2
             exit 1
           fi
-
-          python3 - <<'PY'
-          import os
-          from urllib.parse import urlsplit
-
-          value = os.environ["STAGING_API_ORIGIN"]
-          try:
-              parsed = urlsplit(value)
-              port = parsed.port
-          except ValueError as error:
-              raise SystemExit(f"Invalid MOAZ_ER_STAGING_API_ORIGIN: {error}")
-          if (
-              not value.startswith("https://")
-              or not parsed.hostname
-              or parsed.username is not None
-              or parsed.password is not None
-              or parsed.query
-              or parsed.fragment
-              or any(char.isspace() for char in value)
-          ):
-              raise SystemExit("MOAZ_ER_STAGING_API_ORIGIN must be an HTTPS API origin without credentials, query, or fragment")
-          host = parsed.hostname.lower()
-          if host in {"moazelgabry.com", "www.moazelgabry.com"}:
-              raise SystemExit("MOAZ_ER_STAGING_API_ORIGIN must not use a production hostname")
-          netloc = host if port in (None, 443) else f"{host}:{port}"
-          normalized = f"https://{netloc}{parsed.path.rstrip('/')}"
-          if normalized == "https://moazelgabry.com/wp-json/moaz-releases/v1":
-              raise SystemExit("MOAZ_ER_STAGING_API_ORIGIN must not point at the production API")
-          PY
 
       - name: Check out the WordPress publisher
         uses: actions/checkout@v7
         with:
           path: publisher
 
-      - name: Verify staging WordPress publishing access before builds
+      - name: Verify WordPress publishing access before builds
         shell: bash
         env:
           INPUT_PHASE: health
           INPUT_PROJECT_SLUG: kdfilm
           INPUT_VERSION: ${{ env.KDFILM_VERSION }}
           INPUT_CHANNEL: ${{ env.RELEASE_CHANNEL }}
-          MOAZ_ER_API_ORIGIN: ${{ vars.MOAZ_ER_STAGING_API_ORIGIN }}
-          MOAZ_ER_USERNAME: ${{ secrets.MOAZ_ER_STAGING_USERNAME }}
-          MOAZ_ER_APPLICATION_PASSWORD: ${{ secrets.MOAZ_ER_STAGING_APPLICATION_PASSWORD }}
+          MOAZ_ER_USERNAME: ${{ secrets.MOAZ_ER_USERNAME }}
+          MOAZ_ER_APPLICATION_PASSWORD: ${{ secrets.MOAZ_ER_APPLICATION_PASSWORD }}
         run: python3 publisher/scripts/publish_release.py
 
       - name: Check out private KD Film source
@@ -389,9 +357,8 @@ jobs:
           INPUT_PROJECT_SLUG: kdfilm
           INPUT_VERSION: ${{ env.KDFILM_VERSION }}
           INPUT_CHANNEL: ${{ env.RELEASE_CHANNEL }}
-          MOAZ_ER_API_ORIGIN: ${{ vars.MOAZ_ER_STAGING_API_ORIGIN }}
-          MOAZ_ER_USERNAME: ${{ secrets.MOAZ_ER_STAGING_USERNAME }}
-          MOAZ_ER_APPLICATION_PASSWORD: ${{ secrets.MOAZ_ER_STAGING_APPLICATION_PASSWORD }}
+          MOAZ_ER_USERNAME: ${{ secrets.MOAZ_ER_USERNAME }}
+          MOAZ_ER_APPLICATION_PASSWORD: ${{ secrets.MOAZ_ER_APPLICATION_PASSWORD }}
         run: python3 publisher/scripts/publish_release.py
 
       - name: Upload Windows package to draft
@@ -402,9 +369,8 @@ jobs:
           INPUT_CHANNEL: ${{ env.RELEASE_CHANNEL }}
           INPUT_RELEASE_ID: ${{ steps.create-draft.outputs.release-id || steps.reuse-draft.outputs.release-id }}
           INPUT_ARTIFACTS: '[{"platform":"windows","architecture":"x86_64","path":"packages/windows/KDFilm_v0.1.0_windows_x86_64.zip"}]'
-          MOAZ_ER_API_ORIGIN: ${{ vars.MOAZ_ER_STAGING_API_ORIGIN }}
-          MOAZ_ER_USERNAME: ${{ secrets.MOAZ_ER_STAGING_USERNAME }}
-          MOAZ_ER_APPLICATION_PASSWORD: ${{ secrets.MOAZ_ER_STAGING_APPLICATION_PASSWORD }}
+          MOAZ_ER_USERNAME: ${{ secrets.MOAZ_ER_USERNAME }}
+          MOAZ_ER_APPLICATION_PASSWORD: ${{ secrets.MOAZ_ER_APPLICATION_PASSWORD }}
         run: python3 publisher/scripts/publish_release.py
 
       - name: Upload macOS installer to draft
@@ -415,9 +381,8 @@ jobs:
           INPUT_CHANNEL: ${{ env.RELEASE_CHANNEL }}
           INPUT_RELEASE_ID: ${{ steps.create-draft.outputs.release-id || steps.reuse-draft.outputs.release-id }}
           INPUT_ARTIFACTS: '[{"platform":"macos","architecture":"universal","path":"packages/macos/KD_Film_0.1.0_macOS_Universal.pkg"}]'
-          MOAZ_ER_API_ORIGIN: ${{ vars.MOAZ_ER_STAGING_API_ORIGIN }}
-          MOAZ_ER_USERNAME: ${{ secrets.MOAZ_ER_STAGING_USERNAME }}
-          MOAZ_ER_APPLICATION_PASSWORD: ${{ secrets.MOAZ_ER_STAGING_APPLICATION_PASSWORD }}
+          MOAZ_ER_USERNAME: ${{ secrets.MOAZ_ER_USERNAME }}
+          MOAZ_ER_APPLICATION_PASSWORD: ${{ secrets.MOAZ_ER_APPLICATION_PASSWORD }}
         run: python3 publisher/scripts/publish_release.py
 
       - name: Complete private WordPress draft
@@ -428,7 +393,6 @@ jobs:
           INPUT_RELEASE_ID: ${{ steps.create-draft.outputs.release-id || steps.reuse-draft.outputs.release-id }}
           INPUT_SOURCE_COMMIT: ${{ needs.preflight.outputs.source-commit }}
           INPUT_SOURCE_RUN: ${{ github.run_id }}
-          MOAZ_ER_API_ORIGIN: ${{ vars.MOAZ_ER_STAGING_API_ORIGIN }}
-          MOAZ_ER_USERNAME: ${{ secrets.MOAZ_ER_STAGING_USERNAME }}
-          MOAZ_ER_APPLICATION_PASSWORD: ${{ secrets.MOAZ_ER_STAGING_APPLICATION_PASSWORD }}
+          MOAZ_ER_USERNAME: ${{ secrets.MOAZ_ER_USERNAME }}
+          MOAZ_ER_APPLICATION_PASSWORD: ${{ secrets.MOAZ_ER_APPLICATION_PASSWORD }}
         run: python3 publisher/scripts/publish_release.py
