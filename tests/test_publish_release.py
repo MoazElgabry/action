@@ -29,6 +29,36 @@ class _Response:
 
 
 class PublishActionTests(unittest.TestCase):
+    def test_api_origin_environment_override_is_used(self) -> None:
+        with patch.dict(publisher.os.environ, {
+            "INPUT_PROJECT_SLUG": "kdfilm",
+            "INPUT_PHASE": "health",
+            "MOAZ_ER_API_ORIGIN": "https://staging.example.test/wp-json/moaz-releases/v1",
+            "MOAZ_ER_USERNAME": "account",
+            "MOAZ_ER_APPLICATION_PASSWORD": "app-password",
+        }, clear=True):
+            client = unittest.mock.Mock()
+            with patch.object(publisher, "WordPressReleaseClient", return_value=client) as client_class:
+                self.assertEqual(publisher.main(), 0)
+
+        client_class.assert_called_once_with(
+            "https://staging.example.test/wp-json/moaz-releases/v1", "account", "app-password"
+        )
+        client.check_health.assert_called_once_with()
+
+    def test_api_origin_defaults_to_production_when_environment_is_absent(self) -> None:
+        with patch.dict(publisher.os.environ, {
+            "INPUT_PROJECT_SLUG": "bgrade",
+            "INPUT_PHASE": "health",
+            "MOAZ_ER_USERNAME": "account",
+            "MOAZ_ER_APPLICATION_PASSWORD": "app-password",
+        }, clear=True):
+            client = unittest.mock.Mock()
+            with patch.object(publisher, "WordPressReleaseClient", return_value=client) as client_class:
+                self.assertEqual(publisher.main(), 0)
+
+        client_class.assert_called_once_with(publisher.DEFAULT_API_ORIGIN, "account", "app-password")
+
     def test_complete_phase_does_not_require_version(self) -> None:
         with patch.dict(publisher.os.environ, {
             "INPUT_PROJECT_SLUG": "bgrade",

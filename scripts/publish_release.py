@@ -367,13 +367,14 @@ def main() -> int:
     raw_plugin_icon = os.environ.get("INPUT_PLUGIN_ICON", "")
     username = os.environ.get("MOAZ_ER_USERNAME", "")
     password = os.environ.get("MOAZ_ER_APPLICATION_PASSWORD", "")
+    api_origin = os.environ.get("MOAZ_ER_API_ORIGIN", DEFAULT_API_ORIGIN)
     basic = base64.b64encode(f"{username}:{password}".encode()).decode("ascii") if username and password else ""
     redactions = (username, password, basic)
     try:
         if not _SLUG.fullmatch(project_slug):
             raise PublishError("project-slug must be a registered lowercase slug using letters, digits, and hyphens")
         client = WordPressReleaseClient(
-            DEFAULT_API_ORIGIN,
+            api_origin,
             username,
             password,
         )
