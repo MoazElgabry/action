@@ -9,7 +9,7 @@ on:
         default: main
         type: string
       version:
-        description: Required development version (X.Y.Z-dev.N). WordPress latest is 0.1.0-dev.32; use 0.1.0-dev.33 next.
+        description: Required development version (X.Y.Z-dev.N). WordPress latest is 0.1.0-dev.33; use 0.1.0-dev.34 next.
         required: true
         default: ""
         type: string
@@ -82,7 +82,7 @@ jobs:
           fi
           python3 hyogen-source/.github/scripts/test_release_automation.py
           if [[ -z "${VERSION_OVERRIDE//[[:space:]]/}" ]]; then
-            echo "Enter a Hyogen development version. WordPress currently has 0.1.0-dev.32 published; use 0.1.0-dev.33 next." >&2
+            echo "Enter a Hyogen development version. WordPress currently has 0.1.0-dev.33 published; use 0.1.0-dev.34 next." >&2
             exit 1
           fi
           version="$(python3 hyogen-source/.github/scripts/resolve_version.py --override "${VERSION_OVERRIDE:-}" --run-number "${{ github.run_number }}")"
