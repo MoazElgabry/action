@@ -18,7 +18,7 @@ permissions:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
-  KDFILM_VERSION: "0.1.0"
+  KDFILM_VERSION: "0.1.1"
   RELEASE_CHANNEL: "private"
   OPENFX_COMMIT: "ab779510b2655b4d11a7e01e5c521f9aa8c88976"
   CUDA_RELEASE: "12.9.1"
@@ -202,7 +202,7 @@ jobs:
           compression-level: 0
 
   build-macos:
-    name: macOS universal installer
+    name: macOS universal bundle archive
     # macos-15 is an ARM64 runner and has recently failed to acquire a host
     # because of regional capacity constraints. Intel can cross-compile both
     # slices; the lipo check below keeps the universal-binary contract explicit.
@@ -281,42 +281,32 @@ jobs:
             exit 1
           }
 
-      - name: Build macOS installer package
+      - name: Archive and validate macOS bundle
         run: |
           bundle="build-macos-universal/bundle/KDFilm.ofx.bundle"
-          pkgroot="${RUNNER_TEMP}/kdfilm-pkgroot"
-          scripts="${RUNNER_TEMP}/kdfilm-pkgscripts"
-          pkg="KD_Film_${KDFILM_VERSION}_macOS_Universal.pkg"
-          mkdir -p "$pkgroot/Library/OFX/Plugins" "$scripts"
-          ditto "$bundle" "$pkgroot/Library/OFX/Plugins/KDFilm.ofx.bundle"
-          cat > "$scripts/postinstall" <<'POSTINSTALL'
-          #!/bin/bash
-          set -e
-          BUNDLE="/Library/OFX/Plugins/KDFilm.ofx.bundle"
-          /bin/chmod -R 755 "$BUNDLE"
-          /usr/sbin/chown -R root:wheel "$BUNDLE"
-          /usr/bin/xattr -dr com.apple.quarantine "$BUNDLE" 2>/dev/null || true
-          /usr/bin/codesign --force --deep --sign - "$BUNDLE"
-          /usr/bin/codesign --verify --deep --strict --verbose=2 "$BUNDLE"
-          exit 0
-          POSTINSTALL
-          chmod 755 "$scripts/postinstall"
-          pkgbuild \
-            --root "$pkgroot" \
-            --scripts "$scripts" \
-            --identifier com.moazelgabry.kdfilm.installer \
-            --version "$KDFILM_VERSION" \
-            --install-location / \
-            "$pkg"
-          pkgutil --payload-files "$pkg" | grep -q "Library/OFX/Plugins/KDFilm.ofx.bundle/Contents/MacOS/KDFilm.ofx"
-          pkgutil --payload-files "$pkg" | grep -q "Library/OFX/Plugins/KDFilm.ofx.bundle/Contents/Resources/luts/decoded_model"
-          test -s "$pkg"
+          zip="KD_Film_${KDFILM_VERSION}_macOS_Universal.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$bundle" "$zip"
+          test -s "$zip"
+
+          entries="$(unzip -Z1 "$zip")"
+          grep -Fxq "KDFilm.ofx.bundle/Contents/MacOS/KDFilm.ofx" <<<"$entries" || {
+            echo "macOS ZIP is missing the plugin binary" >&2
+            exit 1
+          }
+          grep -Eq '^KDFilm\.ofx\.bundle/Contents/Resources/luts/decoded_model/?$' <<<"$entries" || {
+            echo "macOS ZIP is missing the decoded model resource directory" >&2
+            exit 1
+          }
+          grep -Eq '^KDFilm\.ofx\.bundle/Contents/Resources/luts/decoded_model/.+' <<<"$entries" || {
+            echo "macOS ZIP is missing decoded model resource contents" >&2
+            exit 1
+          }
 
       - name: Upload private macOS build artifact
         uses: actions/upload-artifact@v7
         with:
           name: kdfilm-macos
-          path: ofx-building/KDFilm/source/KD_Film_${{ env.KDFILM_VERSION }}_macOS_Universal.pkg
+          path: ofx-building/KDFilm/source/KD_Film_${{ env.KDFILM_VERSION }}_macOS_Universal.zip
           if-no-files-found: error
           compression-level: 0
 
@@ -336,7 +326,7 @@ jobs:
           name: kdfilm-windows
           path: packages/windows
 
-      - name: Download macOS installer
+      - name: Download macOS bundle archive
         uses: actions/download-artifact@v7
         with:
           name: kdfilm-macos
@@ -371,19 +361,19 @@ jobs:
           INPUT_VERSION: ${{ env.KDFILM_VERSION }}
           INPUT_CHANNEL: ${{ env.RELEASE_CHANNEL }}
           INPUT_RELEASE_ID: ${{ steps.create-draft.outputs.release-id || steps.reuse-draft.outputs.release-id }}
-          INPUT_ARTIFACTS: '[{"platform":"windows","architecture":"x86_64","path":"packages/windows/KDFilm_v0.1.0_windows_x86_64.zip"}]'
+          INPUT_ARTIFACTS: '[{"platform":"windows","architecture":"x86_64","path":"packages/windows/KDFilm_v${{ env.KDFILM_VERSION }}_windows_x86_64.zip"}]'
           MOAZ_ER_USERNAME: ${{ secrets.MOAZ_ER_USERNAME }}
           MOAZ_ER_APPLICATION_PASSWORD: ${{ secrets.MOAZ_ER_APPLICATION_PASSWORD }}
         run: python3 publisher/scripts/publish_release.py
 
-      - name: Upload macOS installer to draft
+      - name: Upload macOS bundle archive to draft
         env:
           INPUT_PHASE: upload
           INPUT_PROJECT_SLUG: kdfilm
           INPUT_VERSION: ${{ env.KDFILM_VERSION }}
           INPUT_CHANNEL: ${{ env.RELEASE_CHANNEL }}
           INPUT_RELEASE_ID: ${{ steps.create-draft.outputs.release-id || steps.reuse-draft.outputs.release-id }}
-          INPUT_ARTIFACTS: '[{"platform":"macos","architecture":"universal","path":"packages/macos/KD_Film_0.1.0_macOS_Universal.pkg"}]'
+          INPUT_ARTIFACTS: '[{"platform":"macos","architecture":"universal","path":"packages/macos/KD_Film_${{ env.KDFILM_VERSION }}_macOS_Universal.zip"}]'
           MOAZ_ER_USERNAME: ${{ secrets.MOAZ_ER_USERNAME }}
           MOAZ_ER_APPLICATION_PASSWORD: ${{ secrets.MOAZ_ER_APPLICATION_PASSWORD }}
         run: python3 publisher/scripts/publish_release.py
