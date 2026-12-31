@@ -118,8 +118,8 @@ jobs:
         run: |
           cargo --version
           if ($LASTEXITCODE -ne 0) { throw "Cargo is unavailable" }
-          $host = ((rustc -vV | Select-String '^host:').Line -split '\s+')[1]
-          if ($LASTEXITCODE -ne 0 -or $host -ne "x86_64-pc-windows-msvc") { throw "Expected Rust MSVC host target, got: $host" }
+          $rustHost = ((rustc -vV | Select-String '^host:').Line -split '\s+')[1]
+          if ($LASTEXITCODE -ne 0 -or $rustHost -ne "x86_64-pc-windows-msvc") { throw "Expected Rust MSVC host target, got: $rustHost" }
           $installed = rustup target list --installed
           if ($LASTEXITCODE -ne 0) { throw "Could not inspect installed Rust targets" }
           if ($installed -notcontains "x86_64-pc-windows-msvc") {
