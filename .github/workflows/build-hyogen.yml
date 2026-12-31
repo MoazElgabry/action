@@ -479,7 +479,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          dnf install -y --setopt=retries=5 --setopt=timeout=60 ca-certificates cmake gcc gcc-c++ git make python3 curl
+          dnf install -y --setopt=retries=5 --setopt=timeout=60 ca-certificates cmake gcc gcc-c++ git make python3 curl mesa-libGL-devel libglvnd-devel
 
       - name: Configure the NVIDIA CUDA 13.3 package repository
         shell: bash
