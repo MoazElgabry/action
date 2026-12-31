@@ -203,7 +203,10 @@ jobs:
 
   build-macos:
     name: macOS universal installer
-    runs-on: macos-15
+    # macos-15 is an ARM64 runner and has recently failed to acquire a host
+    # because of regional capacity constraints. Intel can cross-compile both
+    # slices; the lipo check below keeps the universal-binary contract explicit.
+    runs-on: macos-15-intel
     needs: preflight
     defaults:
       run:
